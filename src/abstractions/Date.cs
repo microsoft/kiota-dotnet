@@ -3,6 +3,7 @@
 // ------------------------------------------------------------------------------
 
 using System;
+using System.Globalization;
 
 namespace Microsoft.Kiota.Abstractions
 {
@@ -91,7 +92,7 @@ namespace Microsoft.Kiota.Abstractions
         /// <returns>The string value of the date in the format "yyyy-MM-dd".</returns>
         public override string ToString()
         {
-            return this.DateTime.ToString("yyyy-MM-dd");
+            return this.DateTime.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         }
     }
 }

@@ -335,6 +335,39 @@ namespace Microsoft.Kiota.Abstractions.Tests
             Thread.CurrentThread.CurrentCulture = currentCulture;
         }
         [Fact]
+        public void CurrentCultureDoesNotAffectDateSerialization()
+        {
+            // Arrange as the request builders would
+            var requestInfo = new RequestInformation
+            {
+                HttpMethod = Method.GET,
+                UrlTemplate = "http://localhost/users{?date,dateOnly}"
+            };
+
+            var currentCulture = CultureInfo.CurrentCulture;
+
+            try
+            {
+                // Act, th-TH uses the Buddhist calendar
+                Thread.CurrentThread.CurrentCulture = CultureInfo.GetCultureInfo("th-TH");
+                requestInfo.QueryParameters.Add("date", new Date(2023, 10, 26));
+#if NET6_0_OR_GREATER
+                requestInfo.QueryParameters.Add("dateOnly", new DateOnly(2023, 10, 27));
+#endif
+                var url = requestInfo.URI.OriginalString;
+
+                // Assert
+                Assert.Contains("date=2023-10-26", url);
+#if NET6_0_OR_GREATER
+                Assert.Contains("dateOnly=2023-10-27", url);
+#endif
+            }
+            finally
+            {
+                Thread.CurrentThread.CurrentCulture = currentCulture;
+            }
+        }
+        [Fact]
         public void ThrowsInvalidOperationExceptionWhenBaseUrlNotSet()
         {
             // Arrange as the request builders would
