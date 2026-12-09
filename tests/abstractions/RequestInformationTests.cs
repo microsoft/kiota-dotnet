@@ -31,6 +31,30 @@ namespace Microsoft.Kiota.Abstractions.Tests
             Assert.Empty(testRequest.QueryParameters);
         }
         [Fact]
+        public void SetUriDoesNotClearTheCallersPathParameters()
+        {
+            // Arrange as the request builders would
+            var pathParameters = new Dictionary<string, object> { { "id", "5" } };
+            var firstRequest = new RequestInformation(Method.GET, "http://localhost/users/{id}", pathParameters);
+            var secondRequest = new RequestInformation(Method.DELETE, "http://localhost/users/{id}", pathParameters);
+            // Act
+            firstRequest.URI = new Uri("http://localhost/users/5?key=value");
+            // Assert
+            Assert.Empty(firstRequest.PathParameters);
+            Assert.Equal("http://localhost/users/5", secondRequest.URI.OriginalString);
+        }
+        [Fact]
+        public void RawUrlCanBeUsedByMultipleRequests()
+        {
+            // Arrange as the request builders would
+            var pathParameters = new Dictionary<string, object> { { "request-raw-url", "http://localhost/users/5" } };
+            var firstRequest = new RequestInformation(Method.GET, "http://localhost/users/{id}", pathParameters);
+            var secondRequest = new RequestInformation(Method.DELETE, "http://localhost/users/{id}", pathParameters);
+            // Assert
+            Assert.Equal("http://localhost/users/5", firstRequest.URI.OriginalString);
+            Assert.Equal("http://localhost/users/5", secondRequest.URI.OriginalString);
+        }
+        [Fact]
         public void SetUriExtractsQueryParameters()
         {
             // Arrange

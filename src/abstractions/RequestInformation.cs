@@ -75,7 +75,8 @@ namespace Microsoft.Kiota.Abstractions
                 if(value == null)
                     throw new ArgumentNullException(nameof(value));
                 QueryParameters.Clear();
-                PathParameters.Clear();
+                // the request builder passes the same dictionary to all its requests, don't clear it in place
+                PathParameters = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
                 _rawUri = value;
             }
             get
