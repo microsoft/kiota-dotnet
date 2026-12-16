@@ -1052,6 +1052,20 @@ namespace Microsoft.Kiota.Serialization.Json.Tests
         }
 
         [Fact]
+        public void GetCollectionOfPrimitiveValues_ReturnsDecimalCollection()
+        {
+            // Arrange
+            using var jsonDocument = JsonDocument.Parse("[1.5, 0, -2.25]");
+            var parseNode = new JsonParseNode(jsonDocument.RootElement);
+
+            // Act
+            var result = parseNode.GetCollectionOfPrimitiveValues<decimal?>().ToArray();
+
+            // Assert
+            Assert.Equal(new decimal?[] { 1.5m, 0m, -2.25m }, result);
+        }
+
+        [Fact]
         public void GetCollectionOfPrimitiveValues_ReturnsTimeSpanCollectionWhenCustomConverterIsUsed()
         {
             // Arrange

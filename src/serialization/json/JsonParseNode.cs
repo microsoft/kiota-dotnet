@@ -264,6 +264,8 @@ namespace Microsoft.Kiota.Serialization.Json
                         yield return (T)(object)GetLongValue(collectionValue)!;
                     else if(genericType == TypeConstants.DoubleType)
                         yield return (T)(object)GetDoubleValue(collectionValue)!;
+                    else if(genericType == TypeConstants.DecimalType)
+                        yield return (T)(object)GetDecimalValue(collectionValue)!;
                     else if(genericType == TypeConstants.GuidType)
                         yield return (T)(object)GetGuidValue(collectionValue)!;
                     else if(genericType == TypeConstants.DateTimeOffsetType)
