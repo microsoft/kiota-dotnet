@@ -12,6 +12,19 @@ Read more about Kiota [here](https://github.com/microsoft/kiota/blob/main/README
 dotnet add package Microsoft.Kiota.Serialization.Multipart
 ```
 
+### Repeated form fields
+
+Pass a string collection to send multiple values under the same field name.
+For `text/plain` values, register the Kiota text writer with your request adapter.
+
+```csharp
+var body = new Microsoft.Kiota.Abstractions.MultipartBody();
+body.AddOrReplacePart("multiValue", "text/plain", new[] { "red", "blue", "red" });
+```
+
+This sends three separate `multiValue` fields in order, including both copies of `red`.
+Calling `AddOrReplacePart` again with the same name and file name replaces the entire collection.
+
 ## Debugging
 
 If you are using Visual Studio Code as your IDE, the **launch.json** file already contains the configuration to build and test the library. Otherwise, you can open the **Microsoft.Kiota.Serialization.Multipart.sln** with Visual Studio.
