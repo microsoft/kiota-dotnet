@@ -17,9 +17,10 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
-    <!-- The target application is the one which will resolve the correct version.
-     When the version range is updated to > 8.0.4 in the future, remove the GHSA suppression -->
-    <NuGetAuditSuppress Include="https://github.com/advisories/GHSA-hh2w-p6rv-4g7w"/>
-    <NuGetAuditSuppress Include="https://github.com/advisories/GHSA-8g4q-xg66-9fp4"/>
+    <!-- Test projects resolve System.Text.Json 10.0.14 transitively. These suppressions apply
+     to all packages covered by the advisories; consumers must use patched versions.
+     Remove them when all affected packages in the build resolve to patched versions. -->
+    <NuGetAuditSuppress Include="https://github.com/advisories/GHSA-jhxf-6qff-p2jg"/>
+    <NuGetAuditSuppress Include="https://github.com/advisories/GHSA-mr7c-36pq-2g89"/>
   </ItemGroup>
 </Project>
