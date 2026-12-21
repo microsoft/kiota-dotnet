@@ -22,5 +22,8 @@
      Remove them when all affected packages in the build resolve to patched versions. -->
     <NuGetAuditSuppress Include="https://github.com/advisories/GHSA-jhxf-6qff-p2jg"/>
     <NuGetAuditSuppress Include="https://github.com/advisories/GHSA-mr7c-36pq-2g89"/>
+    <!-- Applications must use a patched System.Net.Http.WinHttpHandler version.
+     Remove this suppression when the build resolves a patched version. -->
+    <NuGetAuditSuppress Include="https://github.com/advisories/GHSA-8965-ccpx-x224"/>
   </ItemGroup>
 </Project>
