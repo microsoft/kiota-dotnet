@@ -8,6 +8,25 @@ namespace Microsoft.Kiota.Abstractions.Tests;
 public class MultipartBodyTests
 {
     [Fact]
+    public void ReplacesAndRemovesStringCollectionsAsOnePart()
+    {
+        var body = new MultipartBody();
+        var values = new[] { "red", "blue" };
+        body.AddOrReplacePart("tags", "text/plain", "attachment", "tags.txt");
+        body.AddOrReplacePart("tags", "text/plain", "original");
+        body.AddOrReplacePart("tags", "text/plain", values);
+        Assert.Same(values, body.GetPartValue<string[]>("tags", null));
+
+        body.AddOrReplacePart("tags", "text/plain", "replacement");
+        Assert.Equal("replacement", body.GetPartValue<string>("tags", null));
+
+        body.AddOrReplacePart("tags", "text/plain", values);
+        Assert.True(body.RemovePart("tags", null));
+        Assert.Null(body.GetPartValue<string[]>("tags", null));
+        Assert.Equal("attachment", body.GetPartValue<string>("tags", "tags.txt"));
+    }
+
+    [Fact]
     public void KeepsFilename()
     {
         var writerMock = new Mock<ISerializationWriter>();

@@ -26,12 +26,13 @@ public class MultipartBody : IParsable
     /// </summary>
     public IRequestAdapter? RequestAdapter { get; set; }
     /// <summary>
-    /// Adds or replaces a part to the multipart body.
+    /// Adds a part or replaces the part with the same name and file name.
     /// </summary>
     /// <typeparam name="T">The type of the part value.</typeparam>
     /// <param name="partName">The name of the part.</param>
     /// <param name="contentType">The content type of the part.</param>
-    /// <param name="partValue">The value of the part.</param>
+    /// <param name="partValue">The value of the part. Pass an <see cref="IEnumerable{T}"/> of non-null strings
+    /// to send one part per value in order. An empty sequence emits no parts.</param>
     /// <param name="fileName">An optional file name for the part.</param>
     public void AddOrReplacePart<T>(string partName, string contentType, T partValue, string? fileName = null)
     {
@@ -92,6 +93,27 @@ public class MultipartBody : IParsable
     }
 
     private readonly Dictionary<ValueTuple<string, string>, Part> _parts = new Dictionary<ValueTuple<string, string>, Part>(new ValueTupleComparer());
+
+    // Keep the original collection as a single value for lookup, replacement and removal.
+    private IEnumerable<Part> GetPartsToSerialize()
+    {
+        foreach(var part in _parts.Values)
+        {
+            if(part.Content is not IEnumerable<string> values || part.Content is IParsable or Stream)
+            {
+                yield return part;
+                continue;
+            }
+
+            foreach(var value in values)
+            {
+                if(value is null)
+                    throw new InvalidOperationException($"A value for part {part.Name} cannot be null.");
+                yield return new Part(part.Name, value, part.ContentType, part.FileName);
+            }
+        }
+    }
+
     /// <inheritdoc />
     public IDictionary<string, Action<IParseNode>> GetFieldDeserializers() => throw new NotImplementedException();
     private const char DoubleQuote = '"';
@@ -106,13 +128,9 @@ public class MultipartBody : IParsable
         {
             throw new InvalidOperationException(nameof(RequestAdapter.SerializationWriterFactory));
         }
-        if(_parts.Count == 0)
-        {
-            throw new InvalidOperationException("No parts to serialize");
-        }
         var first = true;
         var contentDispositionBuilder = new StringBuilder();
-        foreach(var part in _parts.Values)
+        foreach(var part in GetPartsToSerialize())
         {
             try
             {
@@ -176,6 +194,10 @@ public class MultipartBody : IParsable
             { // binary payload
                 writer.WriteByteArrayValue(part.Name, currentBinary);
             }
+        }
+        if(first)
+        {
+            throw new InvalidOperationException("No parts to serialize");
         }
         AddNewLine(writer);
         writer.WriteStringValue(string.Empty, $"--{Boundary}--");

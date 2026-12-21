@@ -5,6 +5,7 @@ using Microsoft.Kiota.Abstractions;
 using Microsoft.Kiota.Abstractions.Serialization;
 using Microsoft.Kiota.Serialization.Json;
 using Microsoft.Kiota.Serialization.Multipart.Tests.Mocks;
+using Microsoft.Kiota.Serialization.Text;
 using Moq;
 using Xunit;
 
@@ -12,6 +13,73 @@ namespace Microsoft.Kiota.Serialization.Multipart.Tests;
 
 public class MultipartSerializationWriterTests
 {
+    [Fact]
+    public void WritesEachStringAsASeparateFormField()
+    {
+        var body = new MultipartBody();
+        body.AddOrReplacePart("singleValue", "text/plain", "one");
+        body.AddOrReplacePart("multiValue", "text/plain", new[] { "red", "blue", "red" });
+
+        var content = SerializeForm(body);
+
+        var boundary = $"--{body.Boundary}";
+        var header = $"{boundary}\r\nContent-Type: text/plain\r\nContent-Disposition: form-data; name=";
+        Assert.Equal($"{header}\"singleValue\"\r\n\r\none\r\n" +
+                     $"{header}\"multiValue\"\r\n\r\nred\r\n" +
+                     $"{header}\"multiValue\"\r\n\r\nblue\r\n" +
+                     $"{header}\"multiValue\"\r\n\r\nred\r\n" +
+                     $"{boundary}--\r\n", content);
+    }
+
+    [Fact]
+    public void SkipsEmptyCollectionsButKeepsEmptyStrings()
+    {
+        var body = new MultipartBody();
+        body.AddOrReplacePart("missing", "text/plain", "replaced");
+        body.AddOrReplacePart("missing", "text/plain", Array.Empty<string>());
+        body.AddOrReplacePart("present", "text/plain", new List<string> { "" });
+
+        var content = SerializeForm(body);
+
+        Assert.Equal($"--{body.Boundary}\r\nContent-Type: text/plain\r\n" +
+                     $"Content-Disposition: form-data; name=\"present\"\r\n\r\n\r\n--{body.Boundary}--\r\n", content);
+    }
+
+    [Fact]
+    public void EmptyCollectionAloneDoesNotProduceAnEmptyForm()
+    {
+        var body = new MultipartBody();
+        body.AddOrReplacePart("tags", "text/plain", Array.Empty<string>());
+
+        var error = Assert.Throws<InvalidOperationException>(() => SerializeForm(body));
+
+        Assert.Equal("No parts to serialize", error.Message);
+    }
+
+    [Fact]
+    public void RejectsNullItemsInAStringCollection()
+    {
+        var body = new MultipartBody();
+        body.AddOrReplacePart("tags", "text/plain", new string?[] { "blue", null });
+
+        var error = Assert.Throws<InvalidOperationException>(() => SerializeForm(body));
+
+        Assert.Contains("tags", error.Message);
+        Assert.Contains("null", error.Message);
+    }
+
+    private static string SerializeForm(MultipartBody body)
+    {
+        var registry = new SerializationWriterFactoryRegistry();
+        registry.ContentTypeAssociatedFactories["multipart/form-data"] = new MultipartSerializationWriterFactory();
+        registry.ContentTypeAssociatedFactories["text/plain"] = new TextSerializationWriterFactory();
+        var adapter = Mock.Of<IRequestAdapter>(a => a.SerializationWriterFactory == registry);
+        var request = new RequestInformation();
+        request.SetContentFromParsable(adapter, "multipart/form-data", body);
+        using var reader = new StreamReader(request.Content!);
+        return reader.ReadToEnd();
+    }
+
     [Fact]
     public void ThrowsOnParsable()
     {
