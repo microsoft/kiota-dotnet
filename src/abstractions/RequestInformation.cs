@@ -68,6 +68,7 @@ namespace Microsoft.Kiota.Abstractions
         /// <summary>
         ///  The URI of the request.
         /// </summary>
+        /// <exception cref="InvalidOperationException">The expanded URL template contains a dot path segment.</exception>
         public Uri URI
         {
             set
@@ -107,8 +108,40 @@ namespace Microsoft.Kiota.Abstractions
                         }
                     }
 
-                    return new Uri(Std.UriTemplate.Expand(UrlTemplate, substitutions));
+                    var expandedUrl = Std.UriTemplate.Expand(UrlTemplate, substitutions);
+                    ValidatePathSegments(expandedUrl.TrimEnd(' ', '\t', '\r', '\n'));
+                    return new Uri(expandedUrl);
                 }
+            }
+        }
+
+        private static void ValidatePathSegments(string url)
+        {
+            var pathStart = url.IndexOf(':') + 1;
+            if(pathStart + 1 < url.Length &&
+                url[pathStart] is '/' or '\\' &&
+                url[pathStart + 1] is '/' or '\\')
+            {
+                pathStart += 2;
+                while(pathStart < url.Length && url[pathStart] is not ('/' or '\\' or '?' or '#'))
+                    pathStart++;
+            }
+
+            var segmentStart = pathStart;
+            for(var index = pathStart; index <= url.Length; index++)
+            {
+                if(index < url.Length && url[index] is not ('/' or '\\' or '?' or '#'))
+                    continue;
+
+                // System.Uri recognizes both literal and percent-encoded dots before removing segments.
+                var segmentLength = index - segmentStart;
+                if(segmentLength > 0 && segmentLength <= 6 &&
+                    Uri.UnescapeDataString(url.Substring(segmentStart, segmentLength)) is "." or "..")
+                    throw new InvalidOperationException("The expanded URL template must not contain dot path segments.");
+
+                if(index == url.Length || url[index] is '?' or '#')
+                    break;
+                segmentStart = index + 1;
             }
         }
 
