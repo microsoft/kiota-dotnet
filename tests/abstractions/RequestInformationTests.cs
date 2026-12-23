@@ -12,6 +12,114 @@ namespace Microsoft.Kiota.Abstractions.Tests
 {
     public class RequestInformationTests
     {
+        [Theory]
+        [InlineData("{id}", ".")]
+        [InlineData("{id}", "..")]
+        [InlineData("{id}/children", "..")]
+        [InlineData("{id:1}", ".x")]
+        [InlineData("{+id}", "a/../b")]
+        [InlineData("{+id}", "a/./b")]
+        [InlineData("{+id}", @"a\..\b")]
+        [InlineData("{+id}", "%2e%2E")]
+        [InlineData("{+id}", ".%2e")]
+        [InlineData("{+id}", "%2E.")]
+        [InlineData("{+id}", "a/%2e%2e/b")]
+        [InlineData("{+id}", @"a\%2e%2e\b")]
+        public void RejectsDotSegmentsInExpandedPath(string expression, string id)
+        {
+            var requestInfo = new RequestInformation
+            {
+                UrlTemplate = "{+baseurl}/parents/parent-id/children/" + expression,
+                PathParameters = new Dictionary<string, object>
+                {
+                    { "baseurl", "https://example.invalid/v1.0" },
+                    { "id", id }
+                }
+            };
+
+            Assert.Throws<InvalidOperationException>(() => requestInfo.URI);
+        }
+
+        [Fact]
+        public void RejectsDotSegmentsInExplodedPathParameters()
+        {
+            var requestInfo = new RequestInformation
+            {
+                UrlTemplate = "https://example.invalid/items{/ids*}",
+                PathParameters = new Dictionary<string, object>
+                {
+                    { "ids", new[] { "item-id", ".." } }
+                }
+            };
+
+            Assert.Throws<InvalidOperationException>(() => requestInfo.URI);
+        }
+
+        [Theory]
+        [InlineData("https://example.invalid/v1.0/../items", "")]
+        [InlineData("https://example.invalid/v1.0/.. \t", "")]
+        [InlineData("{+baseurl}/items", "https://example.invalid/v1.0/..")]
+        public void RejectsDotSegmentsInTemplatesAndBaseUrls(string template, string baseUrl)
+        {
+            var requestInfo = new RequestInformation { UrlTemplate = template };
+            requestInfo.PathParameters.Add("baseurl", baseUrl);
+
+            Assert.Throws<InvalidOperationException>(() => requestInfo.URI);
+        }
+
+        [Theory]
+        [InlineData("{id}", "a..b", "a..b")]
+        [InlineData("{id}", "prefix..", "prefix..")]
+        [InlineData("{id}", "%2e%2e", "%252e%252e")]
+        [InlineData("{id}", "a/../b", "a%2F..%2Fb")]
+        [InlineData("{+id}", "a/b", "a/b")]
+        public void PreservesNonDotPathSegments(string expression, string id, string expectedPath)
+        {
+            var requestInfo = new RequestInformation
+            {
+                UrlTemplate = "https://example.invalid/items/" + expression
+            };
+            requestInfo.PathParameters.Add("id", id);
+
+            Assert.Equal("https://example.invalid/items/" + expectedPath, requestInfo.URI.AbsoluteUri);
+        }
+
+        [Theory]
+        [InlineData("https://example.invalid/items{?value}", "..", "https://example.invalid/items?value=..")]
+        [InlineData("https://example.invalid/items?value={+value}", "/../", "https://example.invalid/items?value=/../")]
+        [InlineData("https://example.invalid/items{#value}", "/../", "https://example.invalid/items#/../")]
+        public void AllowsDotSegmentsOutsideThePath(string template, string value, string expected)
+        {
+            var requestInfo = new RequestInformation { UrlTemplate = template };
+            requestInfo.PathParameters.Add("value", value);
+
+            Assert.Equal(expected, requestInfo.URI.AbsoluteUri);
+        }
+
+        [Fact]
+        public void RejectsDotSegmentsFromQueryDictionaryUsedInPath()
+        {
+            var requestInfo = new RequestInformation { UrlTemplate = "https://example.invalid/items/{id}" };
+            requestInfo.QueryParameters.Add("id", "..");
+
+            Assert.Throws<InvalidOperationException>(() => requestInfo.URI);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void PreservesExplicitAndRawUrlNormalization(bool useRawUrl)
+        {
+            const string rawUrl = "https://example.invalid/items/../parent";
+            var requestInfo = new RequestInformation();
+            if(useRawUrl)
+                requestInfo.PathParameters.Add("request-raw-url", rawUrl);
+            else
+                requestInfo.URI = new Uri(rawUrl);
+
+            Assert.Equal("https://example.invalid/parent", requestInfo.URI.AbsoluteUri);
+        }
+
         [Fact]
         public void SetUriCorrectlyEscapesDataString()
         {
