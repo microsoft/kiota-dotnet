@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Reflection;
 using System.Runtime.Serialization;
@@ -15,6 +16,10 @@ namespace Microsoft.Kiota.Abstractions.Helpers
     /// </summary>
     public static class EnumHelpers
     {
+        // Reading attributes costs about a microsecond per call, so whether an enum type has [Flags] is looked up once per type.
+        private static readonly ConcurrentDictionary<Type, bool> _isFlagsEnumCache = new();
+        private static bool IsFlagsEnum(Type enumType) => _isFlagsEnumCache.GetOrAdd(enumType, static type => type.IsDefined(typeof(FlagsAttribute)));
+
         /// <summary>
         /// Gets the enum value from the raw value
         /// </summary>
@@ -30,7 +35,7 @@ namespace Microsoft.Kiota.Abstractions.Helpers
             if(string.IsNullOrEmpty(rawValue)) return null;
 
             rawValue = ToEnumRawName<T>(rawValue!);
-            if(typeof(T).IsDefined(typeof(FlagsAttribute)))
+            if(IsFlagsEnum(typeof(T)))
             {
                 ReadOnlySpan<char> valueSpan = rawValue.AsSpan();
                 int value = 0;
@@ -89,7 +94,7 @@ namespace Microsoft.Kiota.Abstractions.Helpers
                 return null;
             }
             Type enumType = (Nullable.GetUnderlyingType(type) is { IsEnum: true } underlyingType) ? underlyingType : type;
-            if(enumType.IsDefined(typeof(FlagsAttribute)))
+            if(IsFlagsEnum(enumType))
             {
                 int intValue = 0;
                 ReadOnlySpan<char> valueSpan = rawValue.AsSpan();
@@ -201,19 +206,17 @@ namespace Microsoft.Kiota.Abstractions.Helpers
         /// GetCustomAttribute is extremely costly and leads to a lot of string allocations, so we cache the results in a thread static dictionary to minimize the performance impact. Since the number of enum fields is expected to be low, this should not lead to significant memory usage.
         /// </summary>
         [ThreadStatic]
-        private static Dictionary<FieldInfo, string>? _enumMemberCache;
+        private static Dictionary<FieldInfo, string?>? _enumMemberCache;
         private static string? GetFieldMemberName(this FieldInfo field)
         {
             _enumMemberCache ??= [];
             if(_enumMemberCache.TryGetValue(field, out var cachedValue))
                 return cachedValue;
-            if(field.GetCustomAttribute<EnumMemberAttribute>() is { Value: not null } attribute)
-            {
-                _enumMemberCache[field] = attribute.Value;
-                return attribute.Value;
-            }
-
-            return null;
+            // Fields without an EnumMember value are cached as null too: GetFields() also returns
+            // the enum's value__ field, so every lookup would otherwise read its attributes again.
+            var memberName = field.GetCustomAttribute<EnumMemberAttribute>()?.Value;
+            _enumMemberCache[field] = memberName;
+            return memberName;
         }
     }
 }
