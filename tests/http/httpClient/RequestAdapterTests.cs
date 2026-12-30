@@ -537,6 +537,35 @@ namespace Microsoft.Kiota.Http.HttpClientLibrary.Tests
 
             mockHandler.Protected().Verify("SendAsync", Times.Exactly(2), ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>());
         }
+        [Fact]
+        public async Task DoesNotRetryCAEResponseAfterCrossOriginRedirect()
+        {
+            var mockHandler = new Mock<HttpMessageHandler>();
+            var client = new HttpClient(mockHandler.Object);
+            mockHandler.Protected()
+            .Setup<Task<HttpResponseMessage>>("SendAsync", ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>())
+            .Returns<HttpRequestMessage, CancellationToken>((mess, token) =>
+            {
+                var response = new HttpResponseMessage
+                {
+                    StatusCode = HttpStatusCode.Unauthorized,
+                    RequestMessage = new HttpRequestMessage(HttpMethod.Get, "https://other.example.org/resource"),
+                    Content = new StreamContent(new MemoryStream(Encoding.UTF8.GetBytes("Unauthorized")))
+                };
+                response.Headers.WwwAuthenticate.Add(new("Bearer", "realm=\"\", authorization_uri=\"https://login.microsoftonline.com/common/oauth2/authorize\", client_id=\"00000003-0000-0000-c000-000000000000\", error=\"insufficient_claims\", claims=\"eyJhY2Nlc3NfdG9rZW4iOnsibmJmIjp7ImVzc2VudGlhbCI6dHJ1ZSwgInZhbHVlIjoiMTY1MjgxMzUwOCJ9fX0=\""));
+                return Task.FromResult(response);
+            });
+            var adapter = new HttpClientRequestAdapter(_authenticationProvider, httpClient: client);
+            var requestInfo = new RequestInformation
+            {
+                HttpMethod = Method.GET,
+                UrlTemplate = "https://example.com/resource"
+            };
+
+            await Assert.ThrowsAsync<ApiException>(() => adapter.SendPrimitiveAsync<Stream>(requestInfo, cancellationToken: TestContext.Current.CancellationToken));
+
+            mockHandler.Protected().Verify("SendAsync", Times.Exactly(1), ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>());
+        }
         [InlineData(HttpStatusCode.NotFound)]
         [InlineData(HttpStatusCode.BadGateway)]
         [Theory]

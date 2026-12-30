@@ -659,6 +659,7 @@ namespace Microsoft.Kiota.Http.HttpClientLibrary
             await authProvider.AuthenticateRequestAsync(requestInfo, additionalAuthenticationContext, cancellationToken).ConfigureAwait(false);
 
             using var message = GetRequestMessageFromRequestInformation(requestInfo, activityForAttributes);
+            var originalUri = message.RequestUri;
             var response = isStreamResponse ? await this.client.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false) :
                                                 await this.client.SendAsync(message, cancellationToken).ConfigureAwait(false);
             if(response == null)
@@ -685,7 +686,7 @@ namespace Microsoft.Kiota.Http.HttpClientLibrary
             activityForAttributes?.SetTag("http.response.status_code", (int)response.StatusCode);
             activityForAttributes?.SetTag("network.protocol.name", $"{response.Version.Major}.{response.Version.Minor}");
 
-            return await RetryCAEResponseIfRequiredAsync(response, requestInfo, cancellationToken, claims, activityForAttributes).ConfigureAwait(false);
+            return await RetryCAEResponseIfRequiredAsync(response, originalUri, requestInfo, cancellationToken, claims, activityForAttributes).ConfigureAwait(false);
         }
 
 
@@ -696,12 +697,27 @@ namespace Microsoft.Kiota.Http.HttpClientLibrary
 
         internal const string RetryCountAttributeName = "http.request.resend_count";
 
-        private async Task<HttpResponseMessage> RetryCAEResponseIfRequiredAsync(HttpResponseMessage response, RequestInformation requestInfo, CancellationToken cancellationToken, string? claims, Activity? activityForAttributes)
+        private static bool IsSameOrigin(Uri? originalUri, Uri? finalUri)
+        {
+            if(finalUri is null)
+            {
+                return true;
+            }
+            return originalUri is { IsAbsoluteUri: true } &&
+                finalUri.IsAbsoluteUri &&
+                !string.IsNullOrEmpty(originalUri.Host) &&
+                string.Equals(originalUri.Scheme, finalUri.Scheme, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(originalUri.Host, finalUri.Host, StringComparison.OrdinalIgnoreCase) &&
+                originalUri.Port == finalUri.Port;
+        }
+
+        private async Task<HttpResponseMessage> RetryCAEResponseIfRequiredAsync(HttpResponseMessage response, Uri? originalUri, RequestInformation requestInfo, CancellationToken cancellationToken, string? claims, Activity? activityForAttributes)
         {
             using var span = activitySource?.StartActivity(nameof(RetryCAEResponseIfRequiredAsync));
             if(response.StatusCode == HttpStatusCode.Unauthorized &&
                 string.IsNullOrEmpty(claims) && // avoid infinite loop, we only retry once
-                (requestInfo.Content?.CanSeek ?? true))
+                (requestInfo.Content?.CanSeek ?? true) &&
+                IsSameOrigin(originalUri, response.RequestMessage?.RequestUri))
             {
                 var responseClaims = ContinuousAccessEvaluation.GetClaims(response);
                 if(string.IsNullOrEmpty(responseClaims))
